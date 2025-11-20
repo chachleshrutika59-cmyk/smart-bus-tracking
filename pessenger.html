@@ -1,0 +1,149 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Passenger - Live Bus Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <style>
+    /* --- PROFESSIONAL UI THEME --- */
+
+    body, html {
+      height: 100%;
+      margin: 0;
+      font-family: "Poppins", sans-serif;
+      background: #f5f7fa;
+      overflow: hidden;
+    }
+
+    #map {
+      height: 100vh;
+      width: 100vw;
+      z-index: 1;
+    }
+
+    .topbar {
+      position: absolute;
+      left: 20px;
+      top: 20px;
+      z-index: 1000;
+      background: white;
+      padding: 14px 18px;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border: 1px solid #e1e4e8;
+    }
+
+    .topbar label {
+      font-size: 14px;
+      color: #333;
+      font-weight: 600;
+    }
+
+    .topbar input {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      outline: none;
+      font-size: 14px;
+      transition: 0.2s;
+    }
+
+    .topbar input:focus {
+      border-color: #0066ff;
+      box-shadow: 0 0 0 2px rgba(0,102,255,0.2);
+    }
+
+    #follow {
+      background: #0066ff;
+      border: none;
+      color: white;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    #follow:hover {
+      background: #004fcc;
+    }
+
+    #info {
+      font-size: 13px;
+      color: #444;
+      font-weight: 500;
+      padding-left: 6px;
+    }
+
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <label>Bus ID: <input id="busId" value="BUS_1" /></label>
+    <button id="follow">Follow</button>
+    <span id="info"></span>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+  <script>
+  // paste your firebase config here
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "PROJECT_ID.firebaseapp.com",
+    databaseURL: "https://PROJECT_ID-default-rtdb.firebaseio.com",
+    projectId: "PROJECT_ID",
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  const map = L.map('map').setView([20.0, 77.0], 6);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{ maxZoom:19, attribution:'© OSM' }).addTo(map);
+
+  const busIdInput = document.getElementById('busId');
+  const info = document.getElementById('info');
+  let marker = null;
+  let follow = false;
+
+  document.getElementById('follow').onclick = () => {
+    follow = !follow;
+    document.getElementById('follow').textContent = follow ? 'Unfollow' : 'Follow';
+  };
+
+  function listenBus(busId){
+    info.textContent = 'Listening to ' + busId;
+    const ref = db.ref('buses/' + busId);
+    ref.on('value', snapshot => {
+      const data = snapshot.val();
+      if(!data){ info.textContent = 'No data for ' + busId; return; }
+
+      const { lat, lng, ts, speed } = data;
+      const latlng = [lat, lng];
+
+      if(!marker){ marker = L.marker(latlng).addTo(map); }
+      else { marker.setLatLng(latlng); }
+
+      marker.bindPopup(`Bus: ${busId}<br>${new Date(ts).toLocaleTimeString()}<br>Speed: ${Math.round(speed||0)} m/s`).openPopup();
+
+      if(follow) map.setView(latlng, 15);
+      info.textContent = `Last update: ${new Date(ts).toLocaleTimeString()}`;
+    });
+  }
+
+  listenBus(busIdInput.value);
+
+  busIdInput.addEventListener('change', ()=> {
+    location.reload();
+  });
+  </script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Driver - Bus Tracker</title>
+
+  <!-- Professional CSS Styling -->
+  <style>
+    body {
+      font-family: "Poppins", Arial, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f4f7fb;
+      color: #333;
+    }
+
+    h2 {
+      margin-bottom: 15px;
+      font-size: 26px;
+      color: #2c3e50;
+    }
+
+    .container {
+      background: #fff;
+      padding: 20px;
+      max-width: 420px;
+      margin: auto;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+
+    label {
+      display: block;
+      margin-bottom: 15px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #34495e;
+    }
+
+    input {
+      padding: 10px;
+      width: 100%;
+      margin-top: 6px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 15px;
+      background: #fafafa;
+      outline: none;
+      transition: 0.2s;
+    }
+
+    input:focus {
+      border-color: #007bff;
+      background: #fff;
+      box-shadow: 0 0 4px rgba(0,123,255,0.4);
+    }
+
+    button {
+      padding: 12px 18px;
+      margin: 8px 6px 0 0;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: 600;
+      transition: 0.2s;
+    }
+
+    #startBtn {
+      background: #28a745;
+      color: #fff;
+    }
+
+    #startBtn:hover {
+      background: #218838;
+    }
+
+    #stopBtn {
+      background: #dc3545;
+      color: #fff;
+    }
+
+    #stopBtn:hover {
+      background: #c82333;
+    }
+
+    #stopBtn:disabled, #startBtn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    #status {
+      margin-top: 18px;
+      padding: 12px;
+      background: #eef2f7;
+      border-left: 4px solid #3498db;
+      border-radius: 6px;
+      font-size: 14px;
+      color: #2c3e50;
+      min-height: 20px;
+    }
+  </style>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+</head>
+<body>
+  <div class="container">
+    <h2>Driver - Bus Tracker</h2>
+    
+    <label>
+      Bus ID:
+      <input id="busId" value="BUS_1" />
+    </label>
+
+    <button id="startBtn">Start Tracking</button>
+    <button id="stopBtn" disabled>Stop</button>
+
+    <div id="status">Status: idle</div>
+  </div>
+
+  <!-- Firebase compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+  <script>
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "PROJECT_ID.firebaseapp.com",
+    databaseURL: "https://PROJECT_ID-default-rtdb.firebaseio.com",
+    projectId: "PROJECT_ID",
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  let watchId = null;
+  const statusEl = document.getElementById('status');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const busIdInput = document.getElementById('busId');
+
+  function updateStatus(msg){
+    statusEl.textContent = 'Status: ' + msg;
+  }
+
+  function sendLocation(busId, position){
+    const {latitude:lat, longitude:lng, speed} = position.coords;
+    const ts = Date.now();
+    const payload = { lat, lng, ts, speed: speed || 0, status: "online" };
+
+    db.ref('buses/' + busId).set(payload)
+      .then(()=> updateStatus(`Sent: ${lat.toFixed(5)}, ${lng.toFixed(5)} @ ${new Date(ts).toLocaleTimeString()}`))
+      .catch(err=> updateStatus('Error: ' + err.message));
+  }
+
+  startBtn.onclick = function(){
+    const busId = busIdInput.value.trim() || 'BUS_1';
+
+    if(!navigator.geolocation){
+      updateStatus('Geolocation not supported');
+      return;
+    }
+
+    updateStatus('Requesting GPS...');
+
+    watchId = navigator.geolocation.watchPosition(
+      pos => sendLocation(busId, pos),
+      err => updateStatus('GPS Error: ' + err.message),
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+    );
+
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+  };
+
+  stopBtn.onclick = function(){
+    if(watchId !== null){
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+
+      updateStatus('Stopped. Marking offline...');
+
+      const busId = busIdInput.value.trim() || 'BUS_1';
+      db.ref('buses/' + busId + '/status').set('offline');
+    }
+  };
+  </script>
+</body>
+</html>
